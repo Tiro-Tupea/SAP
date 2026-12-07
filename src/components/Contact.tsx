@@ -19,7 +19,7 @@ export function Contact({ estimate }: { estimate: boolean }) {
 
     // Récupère les données saisies
     const enquiry = Object.fromEntries(new FormData(form).entries());
-
+    console.log("Données envoyées par React :", enquiry);
     // Ajoute le type de damnde
     enquiry.type = 'contact';
 
@@ -30,7 +30,8 @@ export function Contact({ estimate }: { estimate: boolean }) {
 
       // Envoie les donnée au backend Express 
       const response = await fetch(
-        "http://localhost:3000/send-email",
+        //VITE_API_URL=https://api.forma.studio (En prod)
+        `${import.meta.env.VITE_API_URL}/send-email`,
 
         {
           method: "POST",
@@ -147,8 +148,6 @@ export function Contact({ estimate }: { estimate: boolean }) {
             <p role="status" aria-live="polite" className="mt-5 text-sm leading-7">
               {status}
             </p>
-
-            <p role="status" className="mt-5 text-sm leading-7">{status}</p>
           </form>
         </div>}
       </section>
