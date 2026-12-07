@@ -1,0 +1,10 @@
+{
+  "description": "A minimalist website for an event production company, showcasing its services and portfolio to help clients plan polished, memorable events.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
