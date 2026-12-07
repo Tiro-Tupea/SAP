@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Arrow } from './Arrow';
+import { Arrow } from '../blockMain/Arrow';
 import { Estimate } from './Estimate';
-import { talkLinks } from './Nav';
-import { services } from './Services';
+import { talkLinks } from '../header/Nav';
+import { services } from '../blockMain/Services';
 
 export function Contact({ estimate }: { estimate: boolean }) {
   const [status, setStatus] = useState('');

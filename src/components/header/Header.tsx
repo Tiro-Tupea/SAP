@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Nav } from './Nav';
-import { TalkMenu } from './TalkMenu';
+import { TalkMenu } from '../blockMain/TalkMenu';
 
 export function Header({ darkMode, onToggleTheme, pageHash }: { darkMode: boolean; onToggleTheme: () => void; pageHash: string }) {
   const [openForHash, setOpenForHash] = useState<string | null>(null);

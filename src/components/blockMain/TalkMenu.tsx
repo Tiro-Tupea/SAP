@@ -1,4 +1,4 @@
-import { talkLinks } from './Nav';
+import { talkLinks } from '../header/Nav';
 
 export function TalkMenu( { pageHash }: { pageHash: string } ) {
   return (

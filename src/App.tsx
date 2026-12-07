@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Header } from './components/Header';
-import { Hero } from './components/Hero';
-import { Approach } from './components/Approach';
-import { Work } from './components/Work';
-import { Services } from './components/Services';
-import { LetsTalk } from './components/LetsTalk';
-import { Contact } from './components/Contact';
-import { Footer } from './components/Footer';
+import { Header } from './components/header/Header';
+import { Hero } from './components/blockMain/Hero';
+import { Approach } from './components/blockMain/Approach';
+import { Work } from './components/blockMain/Work';
+import { Services } from './components/blockMain/Services';
+import { LetsTalk } from './components/blockMain/LetsTalk';
+import { Contact } from './components/contact/Contact';
+import { Footer } from './components/footer/Footer';
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(() => {

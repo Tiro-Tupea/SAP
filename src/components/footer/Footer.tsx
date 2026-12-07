@@ -1,4 +1,4 @@
-import { Arrow } from './Arrow';
+import { Arrow } from '../blockMain/Arrow';
 
 export function Footer() {
   return (
