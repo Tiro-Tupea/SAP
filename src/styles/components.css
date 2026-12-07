@@ -1,0 +1,32 @@
+@layer components {
+  .site-shell {
+    @apply min-h-screen overflow-x-hidden bg-sand font-sans text-primary selection:bg-secondary selection:text-accent-ink;
+    color-scheme: light;
+  }
+
+  .site-shell[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  .site-link {
+    @apply min-h-11 inline-flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary;
+  }
+
+  .hero-heading,
+  .contact-heading {
+    @apply font-display font-normal;
+  }
+
+  .hero-heading {
+    @apply text-secondary;
+    backdrop-filter: blur(4px);
+  }
+
+  .hero-overlay {
+    background: linear-gradient(to bottom, rgb(0 0 0 / 83%) 0%, rgb(0 0 0 / 75%) 46%, rgb(0 0 0 / 28%) 68%, rgb(0 0 0 / 90%) 100%);
+  }
+
+  .contact-field {
+    @apply mt-3 min-h-12 w-full rounded-none border-b border-primary/40 bg-transparent px-1 py-3 text-base text-primary outline-none focus-visible:ring-2 focus-visible:ring-primary;
+  }
+}
