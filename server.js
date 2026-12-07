@@ -40,7 +40,7 @@ app.post("/send-email", async (req, res) => {
 
         // Vérifie si les informations sont remplies.
         // Si un champ est manquant, renvoie une erreur avec le statut HTTP 400.
-        if (!name || !email || !message) {
+        if (!name || !email || !subject || !message) {
             return res.status(400).json({
                 error: "Tous les champs sont obligatoires"
             });
