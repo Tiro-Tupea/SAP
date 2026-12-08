@@ -39,16 +39,25 @@ export default function App() {
 
   return (
     <div data-theme={darkMode ? 'dark' : 'light'} className="site-shell">
-      <Header key={pageHash} darkMode={darkMode} onToggleTheme={() => setDarkMode(value => !value)} pageHash={pageHash} />
-      {contactPage && <Contact key={pageHash} estimate={pageHash === '#estimate'} />}
-        <main hidden={contactPage}>
-          <Hero />
-          <Approach />
-          <Work />
-          <Services />
-          <LetsTalk />
-        </main>
-      <Footer />
-    </div>
+  <Header
+    darkMode={darkMode}
+    onToggleTheme={() => setDarkMode(value => !value)}
+    pageHash={pageHash}
+  />
+
+  {contactPage && (
+    <Contact estimate={pageHash === '#estimate'} />
+  )}
+
+  <main hidden={contactPage}>
+    <Hero />
+    <Approach />
+    <Work />
+    <Services />
+    <LetsTalk />
+  </main>
+
+  <Footer />
+</div>
   );
 }
