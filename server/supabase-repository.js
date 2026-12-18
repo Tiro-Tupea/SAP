@@ -69,32 +69,46 @@ export function createSupabaseRepository(client) {
       const result = await client
         .from("quote_deliveries")
         .insert(metadata)
-        .select("id, event_id, reference, delivery_date, recipient_email, send_status")
+        .select(
+          "id, event_id, reference, delivery_date, recipient_email, send_status, retry_claimed_at, retry_claim_token",
+        )
         .single();
       return assertResult(result);
     },
 
-    async markQuoteSent(id, deliveryDate) {
-      const result = await client
-        .from("quote_deliveries")
-        .update({ send_status: "envoye", delivery_date: deliveryDate })
-        .eq("id", id);
-      assertResult(result);
+    async markQuoteSent(id, deliveryDate, actorId, claimToken) {
+      const result = await client.rpc("mark_quote_sent", {
+        quote_delivery_id: id,
+        delivered_at: deliveryDate,
+        actor_id: actorId,
+        claim_token: claimToken,
+      });
+      return assertResult(result);
     },
 
-    async markQuoteFailed(id, deliveryDate) {
-      const result = await client
-        .from("quote_deliveries")
-        .update({ send_status: "echec", delivery_date: deliveryDate })
-        .eq("id", id);
-      assertResult(result);
+    async markQuoteFailed(id, deliveryDate, claimToken) {
+      const result = await client.rpc("mark_quote_failed", {
+        quote_delivery_id: id,
+        failed_at: deliveryDate,
+        claim_token: claimToken,
+      });
+      return assertResult(result);
+    },
+
+    async claimQuoteRetry(id, claimedAt, claimToken) {
+      const result = await client.rpc("claim_quote_retry", {
+        quote_delivery_id: id,
+        claimed_at: claimedAt,
+        claim_token: claimToken,
+      });
+      return assertResult(result);
     },
 
     async getEventForQuote(eventId) {
       const result = await client
         .from("events")
         .select(
-          "id, reference, client_first_name, client_last_name, client_email, event_title, event_start_at, venue",
+          "id, reference, status, client_first_name, client_last_name, client_email, event_title, event_start_at, venue",
         )
         .eq("id", eventId)
         .maybeSingle();
@@ -104,7 +118,9 @@ export function createSupabaseRepository(client) {
     async getQuoteDelivery(quoteId) {
       const result = await client
         .from("quote_deliveries")
-        .select("id, event_id, reference, delivery_date, recipient_email, send_status")
+        .select(
+          "id, event_id, reference, delivery_date, recipient_email, send_status, retry_claimed_at, retry_claim_token",
+        )
         .eq("id", quoteId)
         .maybeSingle();
       return assertResult(result);
@@ -375,18 +391,51 @@ export function createSupabaseRepository(client) {
       return assertResult(result);
     },
 
-    async updateEventStatus(eventId, status) {
-      const result = await client
-        .from("events")
-        .update({ status })
-        .eq("id", eventId)
-        .select("id, status, updated_at")
-        .single();
+    async getEventStatus(eventId) {
+      const result = await client.from("events").select("status").eq("id", eventId).maybeSingle();
+      return assertResult(result)?.status ?? null;
+    },
+
+    async changeEventStatus(eventId, status, actorId) {
+      const result = await client.rpc("change_event_status", {
+        target_event_id: eventId,
+        target_status: status,
+        actor_id: actorId,
+      });
       return assertResult(result);
     },
 
     async createGanttTask(task) {
       const result = await client.from("gantt_tasks").insert(task).select("*").single();
+      return assertResult(result);
+    },
+
+    async getGanttTask(taskId) {
+      const result = await client
+        .from("gantt_tasks")
+        .select(
+          "id, event_id, title, description, start_at, end_at, responsible_id, progress, sort_order",
+        )
+        .eq("id", taskId)
+        .maybeSingle();
+      return assertResult(result);
+    },
+
+    async updateGanttTask(taskId, changes) {
+      const result = await client
+        .from("gantt_tasks")
+        .update(changes)
+        .eq("id", taskId)
+        .select("*")
+        .single();
+      return assertResult(result);
+    },
+
+    async reorderGanttTasks(eventId, taskIds) {
+      const result = await client.rpc("reorder_gantt_tasks", {
+        target_event_id: eventId,
+        ordered_task_ids: taskIds,
+      });
       return assertResult(result);
     },
 

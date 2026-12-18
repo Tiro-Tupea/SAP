@@ -95,9 +95,111 @@ test("Supabase repository surfaces database errors", async () => {
   await assert.rejects(() => repository.createEvent({}), /database unavailable/);
 });
 
+test("quote repository loads the current event status", async () => {
+  let selectedColumns = "";
+  const client = {
+    from(table) {
+      assert.equal(table, "events");
+      return {
+        select(columns) {
+          selectedColumns = columns;
+          return {
+            eq() {
+              return {
+                async maybeSingle() {
+                  return {
+                    data: { id: "event-1", reference: "EVT-1", status: "en_preparation" },
+                    error: null,
+                  };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  };
+  const repository = createSupabaseRepository(client);
+
+  const event = await repository.getEventForQuote("event-1");
+
+  assert.equal(event.status, "en_preparation");
+  assert.match(selectedColumns, /status/);
+});
+
+test("quote repository marks failure only for the owning claim", async () => {
+  const operations = [];
+  const client = {
+    async rpc(name, payload) {
+      operations.push([name, payload]);
+      return { data: { id: payload.quote_delivery_id, send_status: "echec" }, error: null };
+    },
+  };
+  const repository = createSupabaseRepository(client);
+
+  await repository.markQuoteFailed(
+    "quote-1",
+    "2027-01-03T03:04:05.000Z",
+    "22222222-2222-4222-8222-222222222222",
+  );
+
+  assert.deepEqual(operations, [
+    [
+      "mark_quote_failed",
+      {
+        quote_delivery_id: "quote-1",
+        failed_at: "2027-01-03T03:04:05.000Z",
+        claim_token: "22222222-2222-4222-8222-222222222222",
+      },
+    ],
+  ]);
+});
+
+test("quote repository atomically claims failed or stale deliveries through a lease RPC", async () => {
+  const operations = [];
+  const client = {
+    async rpc(name, payload) {
+      operations.push([name, payload]);
+      return {
+        data: {
+          id: payload.quote_delivery_id,
+          event_id: "event-1",
+          reference: "DEV-001",
+          send_status: "en_attente",
+          retry_claimed_at: payload.claimed_at,
+        },
+        error: null,
+      };
+    },
+  };
+  const repository = createSupabaseRepository(client);
+
+  const claimed = await repository.claimQuoteRetry(
+    "quote-1",
+    "2027-01-03T12:00:00.000Z",
+    "22222222-2222-4222-8222-222222222222",
+  );
+
+  assert.equal(claimed.send_status, "en_attente");
+  assert.deepEqual(operations, [
+    [
+      "claim_quote_retry",
+      {
+        quote_delivery_id: "quote-1",
+        claimed_at: "2027-01-03T12:00:00.000Z",
+        claim_token: "22222222-2222-4222-8222-222222222222",
+      },
+    ],
+  ]);
+});
+
 test("quote repository stores and updates delivery metadata without quote content", async () => {
   const operations = [];
   const client = {
+    async rpc(name, payload) {
+      operations.push(["rpc", name, payload]);
+      return { data: { id: payload.quote_delivery_id, send_status: "envoye" }, error: null };
+    },
     from(table) {
       return {
         insert(payload) {
@@ -116,12 +218,16 @@ test("quote repository stores and updates delivery metadata without quote conten
         },
         update(payload) {
           operations.push([table, "update", payload]);
-          return {
-            async eq(column, value) {
+          const query = {
+            eq(column, value) {
               operations.push([table, "eq", { column, value }]);
-              return { error: null };
+              return query;
+            },
+            then(resolve) {
+              return Promise.resolve({ error: null }).then(resolve);
             },
           };
+          return query;
         },
       };
     },
@@ -135,8 +241,17 @@ test("quote repository stores and updates delivery metadata without quote conten
   };
 
   const created = await repository.createQuoteDelivery(metadata);
-  await repository.markQuoteSent(created.id, "2027-01-02T03:04:05.000Z");
-  await repository.markQuoteFailed(created.id, "2027-01-03T03:04:05.000Z");
+  await repository.markQuoteSent(
+    created.id,
+    "2027-01-02T03:04:05.000Z",
+    "staff-1",
+    "22222222-2222-4222-8222-222222222222",
+  );
+  await repository.markQuoteFailed(
+    created.id,
+    "2027-01-03T03:04:05.000Z",
+    "22222222-2222-4222-8222-222222222222",
+  );
 
   assert.deepEqual(operations[0], ["quote_deliveries", "insert", metadata]);
   assert.equal(
@@ -146,17 +261,23 @@ test("quote repository stores and updates delivery metadata without quote conten
     false,
   );
   assert.deepEqual(operations[2], [
-    "quote_deliveries",
-    "update",
+    "rpc",
+    "mark_quote_sent",
     {
-      send_status: "envoye",
-      delivery_date: "2027-01-02T03:04:05.000Z",
+      quote_delivery_id: "quote-1",
+      delivered_at: "2027-01-02T03:04:05.000Z",
+      actor_id: "staff-1",
+      claim_token: "22222222-2222-4222-8222-222222222222",
     },
   ]);
-  assert.deepEqual(operations[4], [
-    "quote_deliveries",
-    "update",
-    { send_status: "echec", delivery_date: "2027-01-03T03:04:05.000Z" },
+  assert.deepEqual(operations[3], [
+    "rpc",
+    "mark_quote_failed",
+    {
+      quote_delivery_id: "quote-1",
+      failed_at: "2027-01-03T03:04:05.000Z",
+      claim_token: "22222222-2222-4222-8222-222222222222",
+    },
   ]);
 });
 
@@ -278,7 +399,6 @@ test("admin repository returns scoped dashboard modules and supports protected m
     permissions: ["events.manage"],
   });
   await repository.assignEvent("event-1", "staff-2");
-  await repository.updateEventStatus("event-1", "en_preparation");
   await repository.createGanttTask({ event_id: "event-1", title: "Montage" });
   assert.deepEqual(await repository.getReviewEvent("review-1"), { event_id: "event-1" });
   await repository.moderateReview("review-1", { status: "publie", is_top: true }, "staff-1");
@@ -294,6 +414,75 @@ test("admin repository returns scoped dashboard modules and supports protected m
   assert.equal(
     operations.some(([table, action]) => table === "gantt_tasks" && action === "insert"),
     true,
+  );
+});
+
+test("admin repository changes status through the audited workflow and manages Gantt tasks", async () => {
+  const operations = [];
+  const client = {
+    async rpc(name, payload) {
+      operations.push(["rpc", name, payload]);
+      return { data: { id: "event-1", status: payload.target_status }, error: null };
+    },
+    from(table) {
+      const query = {
+        select(columns) {
+          operations.push([table, "select", columns]);
+          return query;
+        },
+        update(payload) {
+          operations.push([table, "update", payload]);
+          return query;
+        },
+        eq(column, value) {
+          operations.push([table, "eq", column, value]);
+          return query;
+        },
+        async maybeSingle() {
+          if (table === "events") return { data: { status: "demande_recue" }, error: null };
+          return {
+            data: {
+              id: "task-1",
+              event_id: "event-1",
+              start_at: "2027-01-01T10:00:00.000Z",
+              end_at: "2027-01-01T12:00:00.000Z",
+            },
+            error: null,
+          };
+        },
+        async single() {
+          return { data: { id: "task-1", progress: 50 }, error: null };
+        },
+      };
+      return query;
+    },
+  };
+  const repository = createSupabaseRepository(client);
+
+  assert.equal(await repository.getEventStatus("event-1"), "demande_recue");
+  await repository.changeEventStatus("event-1", "en_preparation", "staff-1");
+  assert.equal((await repository.getGanttTask("task-1")).event_id, "event-1");
+  await repository.updateGanttTask("task-1", { progress: 50 });
+  await repository.reorderGanttTasks("event-1", ["task-2", "task-1"]);
+
+  assert.deepEqual(
+    operations.filter(([kind]) => kind === "rpc"),
+    [
+      [
+        "rpc",
+        "change_event_status",
+        {
+          target_event_id: "event-1",
+          target_status: "en_preparation",
+          actor_id: "staff-1",
+        },
+      ],
+      [
+        "rpc",
+        "reorder_gantt_tasks",
+        { target_event_id: "event-1", ordered_task_ids: ["task-2", "task-1"] },
+      ],
+    ],
   );
 });
 
